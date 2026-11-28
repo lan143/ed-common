@@ -91,39 +91,69 @@ void EDCommon::Automation::Light::update()
         auto now = esp_timer_get_time();
 
         auto commandAck = _mainLight->lastEnableCommand();
+
+        bool nightWithBack = _backLight != nullptr && _config.hasNightMode && _state.nightMode; // main light is intentionally off in night mode
+
+        // one-time sync with hardware after boot: adopt the read state, send nothing, no manual mode
+        if (!_synced) {
+            auto src = nightWithBack ? _backLight->isEnabled() : isEnabled;
+
+            if (src.second) {
+                _state.enabled = src.first;
+                _lastMatchTime = now;
+                _synced = true;
+            }
+        }
+
         bool hardwareMatch = isEnabled.second && _state.enabled == isEnabled.first;
         if (hardwareMatch) {
             _lastMatchTime = now;
         }
 
-        bool readbackMismatch =
-            isEnabled.second
-            && !(_backLight != nullptr && _config.hasNightMode && _state.nightMode) // main light is intentionally off in night mode
-            && _state.enabled != isEnabled.first;
+        bool readbackMismatch = isEnabled.second && !nightWithBack && _state.enabled != isEnabled.first;
+
+        bool commandConfirmed = _lastMatchTime >= _lastCommandTime;
+        bool ackOk = commandAck.valid && commandAck.success && commandAck.desired == _state.enabled;
 
         if (!readbackMismatch) {
             _mismatchCount = 0;
+
             if (hardwareMatch) {
                 _enableRetryCount = 0;
             }
         } else if ((now - _lastCommandTime) < 3000000) { // ignore readback shortly after issuing our own command
             _mismatchCount = 0;
-        } else if (
-            commandAck.valid
-            && !commandAck.success
-            && commandAck.desired == _state.enabled
-            && _lastMatchTime < _lastCommandTime // the current command has never landed on hardware — a retry can only be for our own failed write
-            && _enableRetryCount < 20
-        ) { // our own command failed on the bus — re-issue it instead of adopting the hardware state
+        } else if (!commandConfirmed && !ackOk && _enableRetryCount < 20) { // our own command was never confirmed — re-issue it instead of adopting the hardware state
             _mismatchCount = 0;
             _enableRetryCount++;
             _lastCommandTime = now;
-            LOGE("update", "light command failed, retrying");
-            _mainLight->setState(_state.enabled);
+            LOGE("update", "light command not confirmed, retrying");
+            applyPower();
         } else if (++_mismatchCount >= 6) { // adopt only sustained mismatches (~3s)
-            changeStateInternal(isEnabled.first, true);
+            bool external = commandConfirmed || ackOk;
+            LOGE("update", "adopting hw state %d, manual=%d", isEnabled.first, external);
+            changeStateInternal(isEnabled.first, external);
             _mismatchCount = 0;
             _enableRetryCount = 0;
+        }
+
+        if (_backLight != nullptr && (now - _lastCommandTime) > 3000000) {
+            auto backAck = _backLight->lastEnableCommand();
+            auto en = _backLight->isEnabled();
+
+            bool failed = backAck.valid && !backAck.success && backAck.desired == _state.enabled;
+            bool stuckOn = !_state.enabled && en.second && en.first;
+
+            if (failed || stuckOn) {
+                if (++_backMismatchCount >= 4) {
+                    LOGE("update", "backlight not in desired state, re-applying power");
+                    applyPower();
+                    _lastCommandTime = now;
+                    _backMismatchCount = 0;
+                }
+            } else {
+                _backMismatchCount = 0;
+            }
         }
 
         if (
@@ -132,6 +162,7 @@ void EDCommon::Automation::Light::update()
         ) {
             _state.brightness = brightness.first;
             updateLight();
+            _lastCommandTime = now;
         }
 
         auto isHumanDetected = _humanDetector->isActive();
@@ -143,7 +174,7 @@ void EDCommon::Automation::Light::update()
             auto lightLevel = _config.lightLevel->getValue();
             if (lightLevel.second && lightLevel.first < _config.lowLightLevel) {
                 _lightLowLevelCount++;
-            } else if (lightLevel.second) {
+            } else if (lightLevel.second && lightLevel.first >= _config.lowLightLevel * 1.1f) {
                 _lightLowLevelCount = 0;
             }
         }
@@ -176,6 +207,7 @@ void EDCommon::Automation::Light::update()
     while (xQueueReceive(_commandQueue, &cmd, 0) == pdTRUE) {
         _state.nightMode = cmd;
         updateLight();
+        _lastCommandTime = esp_timer_get_time();
         publishState();
     }
 
@@ -240,6 +272,11 @@ void EDCommon::Automation::Light::changeStateInternal(bool enabled, bool manual)
 
 void EDCommon::Automation::Light::updateLight()
 {
+    if (!_state.enabled) {
+        applyPower();
+        return;
+    }
+
     if (_config.hasNightMode && _state.nightMode) {
         if (_backLight != nullptr) {
             if (_backLight->hasColorControl()) {
@@ -282,6 +319,11 @@ void EDCommon::Automation::Light::updateLight()
         }
     }
 
+    applyPower();
+}
+
+void EDCommon::Automation::Light::applyPower()
+{
     if (_backLight != nullptr) {
         _mainLight->setState(_config.hasNightMode && !_state.nightMode ? _state.enabled : false);
         _backLight->setState(_state.enabled);

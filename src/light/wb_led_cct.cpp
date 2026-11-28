@@ -6,10 +6,10 @@
 
 bool EDCommon::Light::WBLedCCT::init(uint8_t cctChannel, uint8_t switchChannel /* = 0 */, std::initializer_list<LightOption> options /* = {} */)
 {
-    Light::init(options);
-
     _cctChannel = cctChannel;
     _switchChannel = switchChannel;
+
+    Light::init(options);
 
     EDWB::LEDMode mode;
     switch (cctChannel) {
@@ -64,8 +64,6 @@ bool EDCommon::Light::WBLedCCT::setStateInternal(bool enable)
     }
 
     if (result.first != enable) {
-        bool enableResult = false;
-
         switch (_cctChannel) {
             case 1:
                 return _led->enableCCT1(enable);

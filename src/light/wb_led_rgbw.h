@@ -32,7 +32,7 @@ namespace EDCommon
             bool setTemperatureInternal(uint16_t temperature) override;
 
         private:
-            uint8_t _switchChannel;
+            uint8_t _switchChannel = 0;
             uint8_t _brightness = 100;
             CRGB _lastColor = CRGB(255, 255, 255);
             uint16_t _nativeCCT;

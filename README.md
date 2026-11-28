@@ -239,7 +239,8 @@ The script compiles `tests/host/test_color.cpp` with `-std=gnu++11 -Wall -Wextra
 
 ## Notes and status
 
-- Current version: **0.8.0**.
+- Current version: **0.8.2**.
+- 0.8.2 fixes light automation and WB-LED drivers: `Light::init` no longer sends a power command, `Automation::Light` syncs with hardware once after boot, retries unconfirmed enable commands for both lights and supervises `backLight`, RGBW power-off always writes both channels and `isEnabled()` reports RGB-or-white, low-light auto-on gained a 10% hysteresis band.
 - 0.8.0 adds the `DHT11Temperature`/`DHT11Humidity` wrappers over a shared `DHTSensor` base; the DHT22 API is unchanged.
 - The `Relay` base class no longer requires EDWB; only Wiren Board-specific backend headers include `<device/...>`.
 - This repository does not contain a license file, and no license is stated here.

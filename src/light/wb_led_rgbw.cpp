@@ -42,28 +42,28 @@ bool EDCommon::Light::WBLedRGBW::init(uint8_t switchChannel /* = 0 */, std::init
     _switchChannel = switchChannel;
 
     if (!_led->setMode(EDWB::LED_MODE_RGBW)) {
-        LOGE("WBLedCCT::init", "failed to change WB-LED mode");
+        LOGE("WBLedRGBW::init", "failed to change WB-LED mode");
         return false;
     }
 
     if (_switchChannel > 0) {
         if (!_led->setInputMode(_switchChannel, true)) {
-            LOGE("WBLedCCT::init", "failed to set input mode");
+            LOGE("WBLedRGBW::init", "failed to set input mode");
             return false;
         }
 
         if (!_led->setSafeMode(_switchChannel, EDWB::SAFE_MODE_DONT_BLOCK_INPUT)) {
-            LOGE("WBLedCCT::init", "failed to set safe mode");
+            LOGE("WBLedRGBW::init", "failed to set safe mode");
             return false;
         }
 
         if (!_led->setInputActionRaw(_switchChannel, EDWB::INPUT_TYPE_SHORT_CLICK, 0x3007)) { // switch cct @todo: add support cct2
-            LOGE("WBLedCCT::init", "failed to set input action raw");
+            LOGE("WBLedRGBW::init", "failed to set input action raw");
             return false;
         }
 
         if (!_led->setInputActionRaw(_switchChannel, EDWB::INPUT_TYPE_LONG_CLICK, 0xB008)) { // change cct brightness @todo: add support cct2
-            LOGE("WBLedCCT::init", "failed to set input action raw");
+            LOGE("WBLedRGBW::init", "failed to set input action raw");
             return false;
         }
     }
@@ -145,14 +145,10 @@ bool EDCommon::Light::WBLedRGBW::applyOutput()
 
 bool EDCommon::Light::WBLedRGBW::setStateInternal(bool enable)
 {
-    auto result = isEnabled();
-
-    if (!result.second) {
-        return false;
-    }
-
     if (enable) {
-        if (result.first) {
+        auto rgb = _led->isEnabledRGB();
+
+        if (rgb._success && rgb._value) {
             return true;
         }
 
@@ -163,20 +159,22 @@ bool EDCommon::Light::WBLedRGBW::setStateInternal(bool enable)
         return applyOutput();
     }
 
-    if (!_led->enableRGB(false)) {
-        return false;
-    }
+    bool ok = _led->enableRGB(false);
+    ok = _led->enableChannel(4, false) && ok;
 
-    return _led->enableChannel(4, false);
+    return ok;
 }
 
 std::pair<bool, bool> EDCommon::Light::WBLedRGBW::isEnabled()
 {
-    EDWB::Result<bool> result(false, false);
+    auto rgb = _led->isEnabledRGB();
+    auto white = _led->isChannelEnabled(4);
 
-    result = _led->isEnabledRGB();
+    if (!rgb._success || !white._success) {
+        return {false, false};
+    }
 
-    return {result._value, result._success};
+    return {rgb._value || white._value, true};
 }
 
 bool EDCommon::Light::WBLedRGBW::setBrightnessInternal(uint8_t brightness)

@@ -97,7 +97,12 @@ bool EDCommon::Light::Light::init(std::initializer_list<LightOption> options)
     }
 
     auto enabledResult = isEnabled();
-    setState(enabledResult.first);
+    if (enabledResult.second) {
+        _mqttState.setEnabled(enabledResult.first);
+        _wallSwitchDesired = enabledResult.first;
+        _wallSwitchDesiredValid = true;
+        publishState();
+    }
 
     return true;
 }
@@ -107,6 +112,7 @@ bool EDCommon::Light::Light::setState(bool enable)
     LightCommand cmd;
     cmd.enable = {enable, true};
     if (xQueueSend(_commandQueue, &cmd, 0) != pdTRUE) {
+        LOGE("setState", "command queue send failed");
         return false;
     }
 
@@ -122,6 +128,7 @@ bool EDCommon::Light::Light::setBrightness(uint8_t brightness)
     LightCommand cmd;
     cmd.brightness = {brightness, true};
     if (xQueueSend(_commandQueue, &cmd, 0) != pdTRUE) {
+        LOGE("setBrightness", "command queue send failed");
         return false;
     }
 
@@ -137,6 +144,7 @@ bool EDCommon::Light::Light::setTemperature(uint16_t temperature)
     LightCommand cmd;
     cmd.tempColor = {temperature, true};
     if (xQueueSend(_commandQueue, &cmd, 0) != pdTRUE) {
+        LOGE("setTemperature", "command queue send failed");
         return false;
     }
 
@@ -152,6 +160,7 @@ bool EDCommon::Light::Light::setColor(CRGB color)
     LightCommand cmd;
     cmd.color = {color, true};
     if (xQueueSend(_commandQueue, &cmd, 0) != pdTRUE) {
+        LOGE("setColor", "command queue send failed");
         return false;
     }
 

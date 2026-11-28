@@ -56,6 +56,7 @@ namespace EDCommon
         private:
             void changeStateInternal(bool enabled, bool manual);
             void updateLight();
+            void applyPower();
             void publishState();
 
         private:
@@ -73,6 +74,8 @@ namespace EDCommon
             uint8_t _enableRetryCount = 0;
             int64_t _lastMatchTime = 0;
             uint64_t _lightLowLevelCount = 0;
+            bool _synced = false;
+            uint8_t _backMismatchCount = 0;
 
         private:
             EDCommon::Light::Light* _mainLight = nullptr;

@@ -29,8 +29,8 @@ namespace EDCommon
             bool setTemperatureInternal(uint16_t temperature) override;
 
         private:
-            uint8_t _cctChannel;
-            uint8_t _switchChannel;
+            uint8_t _cctChannel = 0;
+            uint8_t _switchChannel = 0;
 
         private:
             EDWB::LED* _led = nullptr;
